@@ -1466,25 +1466,40 @@ showToast(error.message);
 });
 
 // СВАЙПЫ МЕЖДУ КАТЕГОРИЯМИ
-(function initCategorySwipe(){
-
-    const swipeArea = $("products");
+(function initCategorySwipe() {
 
     let startX = 0;
     let startY = 0;
     let tracking = false;
 
-    swipeArea.addEventListener("touchstart", event => {
-        if(event.touches.length !== 1) return;
+    document.addEventListener("touchstart", function(event) {
+
+        if (event.touches.length !== 1) {
+            tracking = false;
+            return;
+        }
+
+        // Не перехватываем нажатия на кнопки,
+        // прокрутку категорий и открытые окна
+        if (event.target.closest(
+            ".categories, .overlay, button, input, textarea, select, a, .bottom-cart"
+        )) {
+            tracking = false;
+            return;
+        }
 
         startX = event.touches[0].clientX;
         startY = event.touches[0].clientY;
         tracking = true;
-    }, {passive:true});
 
-    swipeArea.addEventListener("touchend", event => {
-        if(!tracking) return;
+    }, { passive: true });
+
+    document.addEventListener("touchend", function(event) {
+
+        if (!tracking) return;
         tracking = false;
+
+        if (!event.changedTouches.length) return;
 
         const endX = event.changedTouches[0].clientX;
         const endY = event.changedTouches[0].clientY;
@@ -1492,9 +1507,9 @@ showToast(error.message);
         const deltaX = endX - startX;
         const deltaY = endY - startY;
 
-        // Игнорируем короткие движения и вертикальную прокрутку
-        if(Math.abs(deltaX) < 65) return;
-        if(Math.abs(deltaX) < Math.abs(deltaY) * 1.3) return;
+        // Должен быть именно горизонтальный свайп
+        if (Math.abs(deltaX) < 70) return;
+        if (Math.abs(deltaX) < Math.abs(deltaY) * 1.4) return;
 
         const categoryList = [
             "all",
@@ -1505,26 +1520,28 @@ showToast(error.message);
             id => String(id) === String(selectedCategory)
         );
 
-        if(currentIndex === -1) return;
+        if (currentIndex === -1) return;
 
-        // Влево — следующая категория
-        // Вправо — предыдущая категория
         const nextIndex = deltaX < 0
             ? currentIndex + 1
             : currentIndex - 1;
 
-        if(nextIndex < 0 || nextIndex >= categoryList.length) return;
+        if (nextIndex < 0 || nextIndex >= categoryList.length) return;
 
         selectedCategory = categoryList[nextIndex];
 
         renderCategories();
         renderProducts();
 
-        if(tg?.HapticFeedback){
+        if (tg?.HapticFeedback) {
             tg.HapticFeedback.selectionChanged();
         }
 
-    }, {passive:true});
+    }, { passive: true });
+
+    document.addEventListener("touchcancel", function() {
+        tracking = false;
+    });
 
 })();
     
