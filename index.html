@@ -54,6 +54,31 @@ text-align:center
 .category.active{background:var(--dark);color:white;border-color:var(--dark)}
 .section-title{margin:8px 18px 15px;font-size:18px;font-weight:700}
 .products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;padding:0 14px}
+
+/* ЗАГОЛОВКИ КАТЕГОРИЙ ВО ВКЛАДКЕ «ВСЕ» */
+.category-group-title{
+grid-column:1/-1;
+display:flex;
+align-items:center;
+gap:10px;
+margin:14px 4px 2px;
+font-size:16px;
+font-weight:700;
+color:var(--dark);
+}
+.category-group-title:first-child{margin-top:2px}
+.category-group-title::after{
+content:"";
+flex:1;
+height:1px;
+background:var(--line);
+}
+.category-group-count{
+font-size:11px;
+font-weight:400;
+color:var(--muted);
+}
+
 .product{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;min-width:0}
 .product-image{height:145px;background:#e9e3d9;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .product-image img{width:100%;height:100%;object-fit:cover}
@@ -510,24 +535,19 @@ container.appendChild(button);
 });
 }
 
-function renderProducts(){
-const container=$("products");
-container.innerHTML="";
-const visible=products.filter(product=>selectedCategory==="all"||asId(product.category_id,selectedCategory));
-if(!visible.length){
-container.innerHTML='<div class="empty">В этой категории пока нет товаров.</div>';
-return;
-}
-visible.forEach(product=>{
+function createProductCard(product){
 const card=document.createElement("div");
 card.className="product";
+
 const image=product.image_url
 ?`<img src="${escapeText(product.image_url)}" alt="${escapeText(product.name)}" loading="lazy">`
 :'<div class="no-image">☕</div>';
+
 const sizes=product.sizes||[];
 const priceText=sizes.length
 ?`от ${Math.min(...sizes.map(s=>Number(s.price)))} ₽`
 :`${Number(product.price)} ₽`;
+
 card.innerHTML=`
 <div class="product-image">${image}</div>
 <div class="product-info">
@@ -538,8 +558,66 @@ card.innerHTML=`
 <button class="add-button">Выбрать</button>
 </div>
 </div>`;
+
 card.querySelector(".add-button").onclick=()=>openProduct(product);
-container.appendChild(card);
+return card;
+}
+
+function renderProducts(){
+const container=$("products");
+container.innerHTML="";
+
+// Вкладка «Все» — товары сгруппированы по категориям
+if(selectedCategory==="all"){
+const groups=[];
+const byId=new Map();
+
+categories.forEach(category=>{
+const group={id:category.id,name:category.name,items:[]};
+groups.push(group);
+byId.set(String(category.id),group);
+});
+
+const other={id:"__other",name:"Другое",items:[]};
+
+products.forEach(product=>{
+const group=byId.get(String(product.category_id));
+if(group)group.items.push(product);
+else other.items.push(product);
+});
+
+const visibleGroups=groups.filter(group=>group.items.length);
+if(other.items.length)visibleGroups.push(other);
+
+if(!visibleGroups.length){
+container.innerHTML='<div class="empty">Меню пока пустое.</div>';
+return;
+}
+
+visibleGroups.forEach(group=>{
+const title=document.createElement("div");
+title.className="category-group-title";
+title.innerHTML=`<span>${escapeText(group.name)}</span><span class="category-group-count">${group.items.length}</span>`;
+container.appendChild(title);
+
+group.items.forEach(product=>{
+container.appendChild(createProductCard(product));
+});
+});
+
+return;
+}
+
+// Обычная вкладка — только товары выбранной категории
+const visible=products.filter(product=>asId(product.category_id,selectedCategory));
+
+if(!visible.length){
+container.innerHTML='<div class="empty">В этой категории пока нет товаров.</div>';
+return;
+}
+
+visible.forEach(product=>{
+container.appendChild(createProductCard(product));
 });
 }
 
