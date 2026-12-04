@@ -1041,9 +1041,12 @@ id:modifier.id,
 quantity:modifier.quantity
 }))
 })),
-comment:$("orderComment").value.trim()
+comment:$("orderComment").value.trim(),
+idempotencyKey:getOrderKey()
 });
 
+orderKey=null;
+orderKeySignature="";
 cart=[];
 $("orderComment").value="";
 renderCartButton();
