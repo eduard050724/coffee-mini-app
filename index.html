@@ -361,6 +361,7 @@ let editingProductId=null,editingSizeId=null,editingCategoryId=null;
 let editingGroupId=null,editingModifierId=null;
 let profile={name:"",phone:""},registered=false;
 let orderKey=null,orderKeySignature="";
+let myOrders=[];
 
 const $=id=>document.getElementById(id);
 
@@ -571,18 +572,18 @@ container.innerHTML='<div class="loading">Загружаем заказы...</di
 
 try{
 const result=await api("api/my-orders");
-const orders=result.orders||[];
+myOrders=result.orders||[];
 
-if(!orders.length){
+if(!myOrders.length){
 container.innerHTML='<div class="empty">У вас пока нет заказов.</div>';
 return;
 }
 
-container.innerHTML=orders.map(order=>{
+container.innerHTML=myOrders.map(order=>{
 const items=(order.items||[]).map(item=>{
 const details=[
-item.size?escapeText(item.size):"",
-(item.modifiers||[]).map(name=>escapeText(name)).join(", ")
+item.size?escapeText(item.size.name):"",
+(item.modifiers||[]).map(modifier=>escapeText(modifier.name)).join(", ")
 ].filter(Boolean).join(" · ");
 
 return `<div class="checkout-product">
@@ -596,11 +597,13 @@ ${details?`<small>${details}</small>`:""}
 
 const status=ORDER_STATUS_LABELS[order.status]||order.status||"";
 const pickup=order.pickup_time?` · к ${escapeText(order.pickup_time)}`:"";
+const canRepeat=order.status!=="rejected";
 
 return `<div class="checkout-section">
 <div class="checkout-section-title">${formatOrderDate(order.created_at)}${pickup}</div>
 ${items}
 <div class="total-row" style="padding-bottom:0"><span>${escapeText(status)}</span><span>${order.total} ₽</span></div>
+${canRepeat?`<button class="secondary" data-repeat-order="${escapeText(order.id)}">Повторить заказ</button>`:""}
 </div>`;
 }).join("");
 
@@ -613,6 +616,109 @@ $("myOrdersButton").addEventListener("click",async()=>{
 closeModal("profileOverlay");
 openModal("myOrdersOverlay");
 await loadMyOrders();
+});
+
+// Повтор заказа: цены берём из текущего меню
+function resolveCartItem(item){
+const product=products.find(p=>asId(p.id,item.product_id));
+if(!product)return null;
+
+let size=null;
+
+if(item.size){
+size=(product.sizes||[]).find(s=>asId(s.id,item.size.id))||null;
+if(!size)return null;
+}
+
+const modifiers=[];
+
+for(const stored of item.modifiers||[]){
+let found=null;
+
+for(const group of product.groups||[]){
+const match=(group.modifiers||[]).find(m=>asId(m.id,stored.id));
+if(match){found=match;break}
+}
+
+if(!found)return null;
+
+modifiers.push({
+id:found.id,
+name:found.name,
+price_delta:numberValue(found.price_delta),
+quantity:numberValue(stored.quantity,1)
+});
+}
+
+const basePrice=size?numberValue(size.price):numberValue(product.price);
+const unitPrice=basePrice+modifiers.reduce(
+(sum,modifier)=>sum+modifier.price_delta*modifier.quantity,0
+);
+
+return {
+productId:product.id,
+name:product.name,
+basePrice,
+size:size?{
+id:size.id,
+name:size.name,
+volume_ml:numberValue(size.volume_ml),
+price:numberValue(size.price)
+}:null,
+modifiers,
+unitPrice
+};
+}
+
+function repeatOrder(order){
+let added=0;
+let skipped=0;
+
+(order.items||[]).forEach(item=>{
+const resolved=resolveCartItem(item);
+
+if(!resolved){
+skipped++;
+return;
+}
+
+const sizeKey=resolved.size?resolved.size.id:"no-size";
+const key=resolved.productId+"|"+sizeKey+"|"+
+resolved.modifiers.map(modifier=>modifier.id+":"+modifier.quantity).sort().join(",");
+
+const existing=cart.find(entry=>entry.key===key);
+const quantity=numberValue(item.quantity,1);
+
+if(existing){
+existing.quantity=Math.min(20,existing.quantity+quantity);
+}else{
+cart.push({...resolved,key,quantity:Math.min(20,quantity)});
+}
+
+added++;
+});
+
+if(!added){
+showToast("Эти позиции больше недоступны в меню");
+return;
+}
+
+renderCartButton();
+closeModal("myOrdersOverlay");
+
+if(skipped){
+showToast("Добавлено в корзину. Часть позиций больше недоступна");
+}else{
+showToast("Заказ добавлен в корзину");
+}
+}
+
+$("myOrdersContent").addEventListener("click",event=>{
+const button=event.target.closest("[data-repeat-order]");
+if(!button)return;
+
+const order=myOrders.find(entry=>asId(entry.id,button.dataset.repeatOrder));
+if(order)repeatOrder(order);
 });
 
 // МЕНЮ
