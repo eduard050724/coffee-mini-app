@@ -481,9 +481,20 @@ orderKeySignature=signature;
 return orderKey;
 }
 
-// ВРЕМЯ САМОВЫВОЗА
+// РАБОЧИЕ ЧАСЫ
 const WORK_START="07:30";
 const WORK_END="19:59";
+
+function isShopOpen(){
+const now=new Intl.DateTimeFormat("ru-RU",{
+timeZone:"Europe/Chisinau",
+hour:"2-digit",
+minute:"2-digit",
+hourCycle:"h23"
+}).format(new Date());
+
+return now>=WORK_START&&now<WORK_END;
+}
 
 function defaultPickupTime(){
 const date=new Date(Date.now()+20*60*1000);
@@ -1190,6 +1201,19 @@ $("checkoutCustomer").innerHTML=
 $("checkoutTotal").textContent=cartTotal()+" ₽";
 $("checkoutError").classList.remove("show");
 $("checkoutError").textContent="";
+
+const sendButton=$("sendOrder");
+
+if(!isShopOpen()){
+sendButton.disabled=true;
+sendButton.textContent="Мы закрыты";
+$("checkoutError").textContent=
+"Сейчас мы не принимаем заказы. Работаем с "+WORK_START+" до "+WORK_END+".";
+$("checkoutError").classList.add("show");
+}else{
+sendButton.disabled=false;
+sendButton.textContent="Отправить предзаказ";
+}
 }
 
 $("checkoutButton").addEventListener("click",()=>{
@@ -1197,6 +1221,11 @@ if(!cart.length)return;
 
 if(!initData){
 showToast("Откройте приложение через Telegram");
+return;
+}
+
+if(!isShopOpen()){
+showToast("Мы закрыты. Принимаем заказы с "+WORK_START+" до "+WORK_END);
 return;
 }
 
