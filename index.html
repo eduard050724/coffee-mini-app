@@ -102,6 +102,9 @@ color:var(--muted);
 .field label{font-size:12px;color:var(--muted)}
 .field input,.field textarea,.field select{width:100%;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:13px;color:var(--dark);outline:none}
 .field textarea{min-height:75px;resize:vertical}
+.field-time{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+.field-time label{margin:0;flex:1}
+.field-time input{width:auto;min-width:110px;max-width:140px;padding:10px 12px;text-align:center}
 .primary{width:100%;border:0;border-radius:12px;padding:15px;background:var(--dark);color:white;font-weight:700}
 .primary:disabled{opacity:.55;cursor:not-allowed}
 .secondary{width:100%;border:1px solid var(--line);border-radius:12px;padding:13px;background:var(--card);color:var(--dark);margin-top:9px}
@@ -289,7 +292,7 @@ font-size:12px;white-space:nowrap;
 <div class="checkout-customer" id="checkoutCustomer"></div>
 <button class="secondary" id="editProfileFromCheckout">Изменить данные</button>
 </div>
-<div class="field"><label>Ко времени</label><input type="time" id="pickupTime" step="300" min="07:30" max="19:59"></div>
+<div class="field field-time"><label>Ко времени</label><input type="time" id="pickupTime" step="300" min="07:30" max="19:59"></div>
 <div class="field"><label>Комментарий к заказу (необязательно)</label><textarea id="orderComment" maxlength="500" placeholder="Например: без крышки, пожалуйста"></textarea></div>
 <div class="error-box" id="checkoutError"></div>
 <button class="primary" id="sendOrder">Отправить предзаказ</button>
