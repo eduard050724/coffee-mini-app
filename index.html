@@ -151,7 +151,6 @@ color:var(--muted);
 .success-mark{width:70px;height:70px;border-radius:50%;background:#e3eadf;color:var(--green);display:flex;align-items:center;justify-content:center;font-size:36px;margin:25px auto 18px}
 .success-title{text-align:center;font-size:22px;font-weight:800;margin-bottom:9px}
 .success-text{text-align:center;color:var(--muted);font-size:13px;line-height:1.6;margin-bottom:22px}
-.success-number{text-align:center;font-size:13px;font-weight:700;margin-bottom:20px}
 @media(min-width:600px){.products{grid-template-columns:repeat(3,minmax(0,1fr));max-width:900px;margin:auto}}
 
 /* ТЁМНАЯ ТЕМА */
@@ -219,9 +218,9 @@ font-size:12px;white-space:nowrap;
 </header>
 
 <div class="topline">
-<button class="admin-button" id="adminButton">⚙ Администрирование</button>
-<button class="theme-button" id="themeButton">🌙 Тёмная тема</button>
-<button class="profile-button" id="profileButton">👤 Профиль</button>
+<button class="admin-button" id="adminButton">Администрирование</button>
+<button class="theme-button" id="themeButton">Тёмная тема</button>
+<button class="profile-button" id="profileButton">Профиль</button>
 </div>
 
 <div class="categories" id="categories">
@@ -233,7 +232,7 @@ font-size:12px;white-space:nowrap;
 
 <div class="bottom-cart">
 <button class="cart-button" id="openCart">
-<span>🛍 Корзина <span id="cartCount">0</span></span>
+<span>Корзина <span id="cartCount">0</span></span>
 <span id="cartTotal">0 ₽</span>
 </button>
 </div>
@@ -266,6 +265,14 @@ font-size:12px;white-space:nowrap;
 <div class="field"><label>Ваше имя</label><input id="profileName" maxlength="100" placeholder="Как к вам обращаться"></div>
 <div class="field"><label>Номер телефона</label><input id="profilePhone" maxlength="40" placeholder="+373..."></div>
 <button class="primary" id="saveProfile">Сохранить профиль</button>
+<button class="secondary" id="myOrdersButton">Мои заказы</button>
+</div>
+</div>
+
+<div class="overlay" id="myOrdersOverlay">
+<div class="modal">
+<div class="modal-head"><div class="modal-title">Мои заказы</div><button class="close" data-close="myOrdersOverlay">×</button></div>
+<div id="myOrdersContent"></div>
 </div>
 </div>
 
@@ -282,6 +289,7 @@ font-size:12px;white-space:nowrap;
 <div class="checkout-customer" id="checkoutCustomer"></div>
 <button class="secondary" id="editProfileFromCheckout">Изменить данные</button>
 </div>
+<div class="field"><label>Ко времени</label><input type="time" id="pickupTime" step="300" min="07:30" max="19:59"></div>
 <div class="field"><label>Комментарий к заказу (необязательно)</label><textarea id="orderComment" maxlength="500" placeholder="Например: без крышки, пожалуйста"></textarea></div>
 <div class="error-box" id="checkoutError"></div>
 <button class="primary" id="sendOrder">Отправить предзаказ</button>
@@ -294,7 +302,6 @@ font-size:12px;white-space:nowrap;
 <div class="success-mark">✓</div>
 <div class="success-title">Предзаказ отправлен!</div>
 <div class="success-text">Бариста получили ваш заказ и скоро займутся его приготовлением. Спасибо, что выбираете #ЗБС КОФЕЙНЯ.</div>
-<div class="success-number" id="successOrderNumber"></div>
 <button class="primary" id="successDone">Отлично</button>
 </div>
 </div>
@@ -364,7 +371,6 @@ function applyTheme(theme, save = true) {
     currentTheme = theme === "dark" ? "dark" : "light";
     document.documentElement.dataset.theme = currentTheme;
 
-    // Меняем логотип заставки в зависимости от выбранной темы
     const splashLogo = $("splashLogo");
     if (splashLogo) {
         splashLogo.src = currentTheme === "dark"
@@ -375,8 +381,8 @@ function applyTheme(theme, save = true) {
     const button = $("themeButton");
     if (button) {
         button.textContent = currentTheme === "dark"
-            ? "☀ Светлая тема"
-            : "🌙 Тёмная тема";
+            ? "Светлая тема"
+            : "Тёмная тема";
     }
 
     if (tg) {
@@ -474,6 +480,27 @@ orderKeySignature=signature;
 return orderKey;
 }
 
+// ВРЕМЯ САМОВЫВОЗА
+const WORK_START="07:30";
+const WORK_END="19:59";
+
+function defaultPickupTime(){
+const date=new Date(Date.now()+20*60*1000);
+let hours=date.getHours();
+let minutes=Math.ceil(date.getMinutes()/5)*5;
+
+if(minutes===60){
+minutes=0;
+hours++;
+}
+
+const value=String(hours).padStart(2,"0")+":"+String(minutes).padStart(2,"0");
+
+if(value<WORK_START)return WORK_START;
+if(value>WORK_END)return WORK_END;
+return value;
+}
+
 // ПРОФИЛЬ
 async function loadProfile(){
 if(!initData){
@@ -517,6 +544,75 @@ closeModal("profileOverlay");
 showToast("Профиль сохранён");
 }catch(error){showToast(error.message)}
 finally{button.disabled=false}
+});
+
+// МОИ ЗАКАЗЫ
+const ORDER_STATUS_LABELS={
+new:"Ожидает подтверждения",
+accepted:"Готовится",
+ready:"Готов к выдаче",
+rejected:"Отклонён",
+failed:"Не отправлен"
+};
+
+function formatOrderDate(value){
+if(!value)return "";
+try{
+return new Date(value).toLocaleString("ru-RU",{
+timeZone:"Europe/Chisinau",
+day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"
+});
+}catch{return ""}
+}
+
+async function loadMyOrders(){
+const container=$("myOrdersContent");
+container.innerHTML='<div class="loading">Загружаем заказы...</div>';
+
+try{
+const result=await api("api/my-orders");
+const orders=result.orders||[];
+
+if(!orders.length){
+container.innerHTML='<div class="empty">У вас пока нет заказов.</div>';
+return;
+}
+
+container.innerHTML=orders.map(order=>{
+const items=(order.items||[]).map(item=>{
+const details=[
+item.size?escapeText(item.size):"",
+(item.modifiers||[]).map(name=>escapeText(name)).join(", ")
+].filter(Boolean).join(" · ");
+
+return `<div class="checkout-product">
+<div>
+<b>${escapeText(item.name)} × ${item.quantity}</b>
+${details?`<small>${details}</small>`:""}
+</div>
+<b>${item.line_total} ₽</b>
+</div>`;
+}).join("");
+
+const status=ORDER_STATUS_LABELS[order.status]||order.status||"";
+const pickup=order.pickup_time?` · к ${escapeText(order.pickup_time)}`:"";
+
+return `<div class="checkout-section">
+<div class="checkout-section-title">${formatOrderDate(order.created_at)}${pickup}</div>
+${items}
+<div class="total-row" style="padding-bottom:0"><span>${escapeText(status)}</span><span>${order.total} ₽</span></div>
+</div>`;
+}).join("");
+
+}catch(error){
+container.innerHTML=`<div class="empty">${escapeText(error.message)}</div>`;
+}
+}
+
+$("myOrdersButton").addEventListener("click",async()=>{
+closeModal("profileOverlay");
+openModal("myOrdersOverlay");
+await loadMyOrders();
 });
 
 // МЕНЮ
@@ -582,7 +678,6 @@ function renderProducts(){
 const container=$("products");
 container.innerHTML="";
 
-// Вкладка «Все» — товары сгруппированы по категориям
 if(selectedCategory==="all"){
 const groups=[];
 const byId=new Map();
@@ -623,7 +718,6 @@ container.appendChild(createProductCard(product));
 return;
 }
 
-// Обычная вкладка — только товары выбранной категории
 const visible=products.filter(product=>asId(product.category_id,selectedCategory));
 
 if(!visible.length){
@@ -1008,8 +1102,16 @@ return;
 }
 
 renderCheckout();
+$("pickupTime").value=defaultPickupTime();
 closeModal("cartOverlay");
 openModal("checkoutOverlay");
+});
+
+$("pickupTime").addEventListener("focus",()=>{
+const input=$("pickupTime");
+if(!input.value||input.value<defaultPickupTime()){
+input.value=defaultPickupTime();
+}
 });
 
 $("editProfileFromCheckout").addEventListener("click",()=>{
@@ -1027,6 +1129,15 @@ const errorBox=$("checkoutError");
 
 errorBox.classList.remove("show");
 errorBox.textContent="";
+
+const pickupTime=$("pickupTime").value;
+
+if(!pickupTime){
+errorBox.textContent="Укажите время, к которому вам удобно забрать заказ.";
+errorBox.classList.add("show");
+return;
+}
+
 button.disabled=true;
 button.textContent="Отправляем...";
 
@@ -1042,6 +1153,7 @@ quantity:modifier.quantity
 }))
 })),
 comment:$("orderComment").value.trim(),
+pickupTime,
 idempotencyKey:getOrderKey()
 });
 
@@ -1051,10 +1163,6 @@ cart=[];
 $("orderComment").value="";
 renderCartButton();
 closeModal("checkoutOverlay");
-
-const orderNumber=result.orderId||result.order_id||result.id||"";
-$("successOrderNumber").textContent=
-orderNumber?"Номер заказа: "+orderNumber:"";
 
 openModal("successOverlay");
 
@@ -1681,8 +1789,6 @@ showToast(error.message);
             return;
         }
 
-        // Не перехватываем нажатия на кнопки,
-        // прокрутку категорий и открытые окна
         if (event.target.closest(
             ".categories, .overlay, button, input, textarea, select, a, .bottom-cart"
         )) {
@@ -1709,7 +1815,6 @@ showToast(error.message);
         const deltaX = endX - startX;
         const deltaY = endY - startY;
 
-        // Должен быть именно горизонтальный свайп
         if (Math.abs(deltaX) < 70) return;
         if (Math.abs(deltaX) < Math.abs(deltaY) * 1.4) return;
 
