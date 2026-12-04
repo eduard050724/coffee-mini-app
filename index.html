@@ -460,6 +460,20 @@ const n=Number(value);
 return Number.isFinite(n)?n:defaultValue;
 }
 
+// Защита от повторной отправки одного и того же заказа
+function cartSignature(){
+return cart.map(item=>item.key+"x"+item.quantity).join("|");
+}
+
+function getOrderKey(){
+const signature=cartSignature();
+if(!orderKey||orderKeySignature!==signature){
+orderKey=crypto.randomUUID();
+orderKeySignature=signature;
+}
+return orderKey;
+}
+
 // ПРОФИЛЬ
 async function loadProfile(){
 if(!initData){
